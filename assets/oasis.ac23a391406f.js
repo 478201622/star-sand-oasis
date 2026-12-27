@@ -3467,6 +3467,13 @@ async function oasisGraphics(canvas,manifest,blob,progress=()=>{}){
     grouped.get(k).push(m)
  }
  const all=[...grouped.values()]
+ const history={grades:new Map(),plans:new Map()}
+ // Each series verifies the mesh name and every tier before using a filmed
+ // setup. A changed asset automatically falls back to normal live selection.
+ if(meta.shotLevels)for(const g of all){
+    const m=g[0],id=m.family
+    if(g.length>1&&meta.shotLevels.families[id]===detailKey(g))history.plans.set(g,id)
+ }
  function tex(depth=false,compare=false){
    let id=gl.createTexture();gl.bindTexture(T,id)
    const method=depth&&!compare?gl.NEAREST:gl.LINEAR
@@ -3599,6 +3606,11 @@ async function oasisGraphics(canvas,manifest,blob,progress=()=>{}){
    const turn=matrix(sx,sy,sun)
    const [A,D,fade]=cached?lights(o.state):[{turn,depthMap:shine},{turn,depthMap:shine},0]
    const balance=!!o.single||cached&&seesLake(b,w/h)
+   // This conservative south-facing set is already ordered in the mirror's
+   // index buffer. Budget it upfront so a passing caravan cannot change the
+   // model of the city behind it. The waterline and boats stay intact.
+   const southMirror=balance&&cached&&b.eye[1]<-83.&&b.eye[1]>-157.&&
+      abs(b.eye[0])<20.&&b.eye[2]<15.5
    let limit=218400
    const reflection=[]
    if(cached){
@@ -3610,7 +3622,8 @@ async function oasisGraphics(canvas,manifest,blob,progress=()=>{}){
           return p[2]+m.radius>.01&&inView(p,m.radius,B)
        })
        if(instances.length){
-          reflection.push([m,instances]);limit-=m.tri*instances.length
+          reflection.push([m,instances])
+          limit-=(southMirror&&m.southCount||m.tri)*instances.length
        }
      }
    }
@@ -3693,13 +3706,7 @@ async function oasisGraphics(canvas,manifest,blob,progress=()=>{}){
       countVisible.set(tag,shown.length)
       return shown.length>0||moving&&m.name==='TEMPLE'
    })
-   const choice=chooseGeometry(mainSet,b.eye,cam,o,population,limit,cached?countVisible:null,frameVisible)
-   // From the caravan road, keep the cast and their moving shadows intact.
-   // Only a crowded shot can exhaust all distance levels. In that case use
-   // the static reflection seen from the south, keeping all boats and waterlines.
-   const southMirror=cached&&reflection.length&&b.eye[1]<-83&&b.eye[1]>-157&&
-      abs(b.eye[0])<20&&b.eye[2]<15.5&&
-      choice.reduce((s,m)=>s+m.tri*(countVisible.get(m.family??m)??1),0)>limit
+   const choice=chooseGeometry(mainSet,b.eye,cam,o,population,limit,cached?countVisible:null,frameVisible,cached?history:null,w/h)
    const groundContacts=Object.values(population).flat().flatMap(q=>q.feet?q.feet.map(v=>({...v,sole:true})):[q]).concat(o.quiet||o.single?[]:meta.life.guests,meta.life?.animals||[]).sort((a,c)=>hypot(...sub(a.p,b.eye))-hypot(...sub(c.p,b.eye))).slice(0,22)
    const centres=groundContacts.flatMap(q=>[...q.p,q.sole?2.82:1])
    const shadowKey=key
@@ -4179,9 +4186,41 @@ function districtAt([x,y,z],state){
  if(z<13.&&y<-54.&&y>-101.3&&Math.abs(x)<18.79)return 'D0'
  return ''
 }
-function chooseGeometry(all,eye,view,state,pop,limit=218400,visible=null,poses=null){
+// Architectural levels persist across nearby views. Keep a separate history
+// for each renderer. Asset turntables and the shadow bake never touch it.
+function detailKey(g){
+ return g[0].name+':'+g.map(m=>m.tier+'/'+m.tri).join(',')
+}
+function beginLevels(mem,eye,front,view,aspect){
+ if(!mem)return null
+ const cut=view.take||''
+ const d=mem.eye?hypot(...sub(eye,mem.eye)):Infinity
+ if(d>5.5||cut!==mem.cut||dot(front,mem.front)<.57||
+    abs(mem.fov-view.fov)>14||abs(mem.aspect-aspect)>.15)mem.grades.clear()
+ mem.eye=eye;mem.cut=cut;mem.front=front;mem.fov=view.fov;mem.aspect=aspect
+ const plans=meta.shotLevels
+ return cut&&plans?plans.cuts[cut]?.[aspect<1.31?0:aspect<=1.87?1:2]:null
+}
+function chooseGeometry(all,eye,view,state,pop,limit=218400,visible=null,poses=null,history=null,aspect=1){
  const visiting=state.single?'':districtAt(eye,state)
  const pool=[],signal=new Map(),front=basis(view).front
+ const plan=beginLevels(history,eye,front,view,aspect)
+ const grades=history?.grades
+ const fresh=!grades?.size
+ // Interior views cannot resolve the exterior street from the enclosed
+ // flights. Keep distant architecture steady when turning on a landing.
+ const tower=abs(eye[0])<4.18&&eye[1]>23.68&&eye[1]<34.42&&eye[2]>14.18&&eye[2]<56.7
+ function nearLevel(g,dist,range){
+    if(g.length===1)return g[0]
+    const prev=grades?.get(g)
+    const reach=!prev||state.measureLevels?1:prev.i===0?1.19:.92
+    const i=dist>range*reach?g.length-1:0
+    if(view.take){
+       const count=visible?.get(g[0].family)??1
+       signal.set(g[0].family,{i,g,count,score:i?dist*.02:-64,lock:dist<range*.63})
+    }else grades?.set(g,{i})
+    return g[i]
+ }
  let reserve=0
  for(const g of all){
     const m=g[0],shown=visible?.get(m.family??m),actor=m.anim==='wayfarer'||m.anim==='worker'
@@ -4191,8 +4230,9 @@ function chooseGeometry(all,eye,view,state,pop,limit=218400,visible=null,poses=n
        const d=hypot(...sub(eye,q.p))
        const r=m.name==='trainLeadRope'?9.7:3.
        if(d>114||dot(sub(q.p,eye),front)<-r)continue
-       const pick=d>14.3?g.at(-1):m
-       pool.push(pick);reserve+=pick.tri
+       const pick=nearLevel(g,d,14.3)
+       if(!view.take||g.length===1)pool.push(pick)
+       reserve+=pick.tri
        continue
     }
     if(m.life){
@@ -4214,8 +4254,9 @@ function chooseGeometry(all,eye,view,state,pop,limit=218400,visible=null,poses=n
        const count=shown??pop[m.name]?.length??0
        if(count){
           let actor=m
-          if(g.length>1&&hypot(...sub(eye,pop[m.name][0].p))>5.88)actor=g.at(-1)
-          pool.push(actor);reserve+=count*actor.tri
+          if(g.length>1)actor=nearLevel(g,hypot(...sub(eye,pop[m.name][0].p)),5.88)
+          if(!view.take||g.length===1)pool.push(actor)
+          reserve+=count*actor.tri
        }
        continue
     }
@@ -4230,7 +4271,7 @@ function chooseGeometry(all,eye,view,state,pop,limit=218400,visible=null,poses=n
        for(const q of poses.get(m.family)||[])
           gap=min(gap,hypot(...sub(toWorld(q,m.center),eye))-m.radius)
        const i=gap<(m.radius0||30)*1.06?0:gap<68.?min(1,g.length-1):g.length-1
-       const item={i,g,score:gap<17.?-54.:gap*.043,count,lock:gap<9.}
+       const item={i,g,score:gap<17.?-54.:gap*.043,count,lock:gap<9.,range:gap}
        signal.set(m.family,item)
        reserve+=g[i].tri*count
        continue
@@ -4250,22 +4291,73 @@ function chooseGeometry(all,eye,view,state,pop,limit=218400,visible=null,poses=n
        const room=m.name==='loggia'&&distance<4.8&&eye[0]*m.wall>2.
        const spill=m.name==='lakework'&&distance<52.&&eye[1]<-5.
        const arcades=m.name==='Court'&&abs(eye[0])<10.518&&eye[1]>=-18.27&&eye[1]<8.25&&eye[2]<14.88
-       const local=visiting===m.name||arcades
+       const local=visiting===m.name&&(!m.harbour||distance<(m.harbour==='grove'?7.3:11.5))||arcades
        if(gate||room||spill||local){
           want=-1
           quality=gate||room||local?-43.:-4.59
        }else want=max(0,want)
     }
+    if(tower&&m.name!=='Pass'&&m.name!=='citadel')want=distance>22?3:distance>9?2:want
+    // If the nearest part of an architectural group is within a few
+    // paces, protect the ordinary model even when the room is busy.
+    if(distance<8.4&&want>=0&&m.tier===-1&&m.name!=='loggia')quality=min(quality,-22.)
     const i=g.findLastIndex(a=>a.tier<=want)
+    if(m.harbour==='shore'&&distance<10.6)quality=-45.
+    if(m.harbour&&distance<6.5)quality=-61.
     const score=quality-.24*aim-.63*(targetDist<.85)-.4*(m.name==='gate')
     const lock=m.name==='Quay'&&distance<6.35&&m.tri<1400||m.name==='Pass'&&distance<1.6
-    const item={i:max(0,i),g,score,count,lock}
+    const item={i:max(0,i),g,score,count,lock,range:distance}
     signal.set(m.family,item)
     reserve+=g[item.i].tri*count
  }
- // Reserve the visible reflection and the moving temple shadow before selecting surfaces.
- let sorted=[...signal.values()].sort((a,b)=>b.score-a.score)
- while(reserve>limit){
+ // In the aerial reveal the full domes, west stair and gallery are in
+ // focus throughout the dolly, including its first and last frames.
+ if(view.take==='shot_05')for(const item of signal.values()){
+   const {g,i,count}=item,m=g[0]
+   if(m.name==='D4'||m.name==='citadel'||m.name==='H3'||m.name==='Pass'&&m.hi[2]>40){
+     reserve+=(m.tri-g[i].tri)*count
+     item.i=0;item.score=-64
+   }
+ }
+ // The optional offline planner collects the unconstrained choices for
+ // each visible frame before it solves one set of levels per take.
+ if(state.measureLevels)state.measureLevels(signal,reserve,limit)
+ const sorted=[...signal.values()]
+ const restore=[]
+ for(const item of sorted){
+   const {g,count}=item,raw=item.i,m=g[0],last=grades?.get(g)
+   item.baseScore=item.score
+   const signed=plan?.[history.plans.get(g)]
+   if(signed!=null){
+      item.i=signed
+   }else if(last&&last.eye){
+      const shift=hypot(...sub(last.eye,eye)),angle=dot(last.front,front)
+      const mobile=m.name==='H3'||m.name==='BOAT'||m.name==='CAR'
+      const moved=mobile?abs((item.range??0)-(last.range??0)):shift
+      // A walk cycle, a boat passing out of view or a step back over the
+      // district boundary should never flip a whole facade back and forth.
+      const liveFocus=item.score<=-23||item.lock
+      const release=mobile?5.5:m.name==='gate'||m.name==='loggia'?1.6:liveFocus?2.4:7.2
+      const hold=moved<release&&angle>.601&&abs(view.fov-last.fov)<9
+      const entering=raw<last.i&&liveFocus&&last.score> -23.
+      if(!item.lock&&hold&&!entering)item.i=last.i
+      else if(raw<last.i&&!liveFocus&&!item.lock){
+         item.i=last.i
+         item.request=raw
+         item.previous=last
+         restore.push(item)
+      }
+      // New groups on the periphery yield to already visible architecture.
+      if(item.i===last.i)item.score-=min(2.45,.62+1.61*max(0,angle))
+   }
+   reserve+=(g[item.i].tri-g[raw].tri)*count
+ }
+ // Give interactive views some headroom for the changing cost of performers,
+ // water and shadows. A promotion needs spare capacity; a demotion only
+ // happens under genuine pressure. Never decimate the active walking surface.
+ const headroom=grades&&!plan?8400:0
+ const ceiling=limit-(fresh||reserve>limit?headroom:0)
+ while(reserve>ceiling){
     let best=null
     for(let item of sorted){
        let {g,i,score}=item
@@ -4273,10 +4365,26 @@ function chooseGeometry(all,eye,view,state,pop,limit=218400,visible=null,poses=n
        const priority=score-.739*i-(g[i+1].tier===3?9.98:0.)
        if(!best||priority>best.priority){item.priority=priority;best=item}
     }
-    if(!best)break
+    if(!best||reserve<=limit&&best.priority< -20)break
     reserve-=(best.g[best.i].tri-best.g[++best.i].tri)*(best.count??1)
  }
- for(let e of signal.values())pool.push(e.g[e.i])
+ if(restore.length&&reserve<limit-headroom){
+    restore.sort((a,b)=>a.score-b.score)
+    for(const item of restore){
+       const {g,i,request,count}=item,cost=(g[request].tri-g[i].tri)*count
+       // Ignore transient spare capacity at frame edges and during a turn.
+       const prev=item.previous
+       if(reserve+cost>limit-headroom-4800){prev.ready=0;continue}
+       prev.ready=(prev.ready||0)+1
+       if(prev.ready<9&&reserve+cost>limit-32500)continue
+       item.i=request;reserve+=cost
+    }
+ }
+ for(const item of sorted){
+    const {g,i}=item,prev=grades?.get(g)
+    if(grades&&prev?.i!==i)grades.set(g,{i,eye,front,fov:view.fov,range:item.range,score:item.baseScore})
+    pool.push(g[i])
+ }
  return pool
 }
 // A day told through the work left on tables, people exchanging things, and animals.
@@ -4532,7 +4640,8 @@ function setupCamera(s,j,L){
    let width=.445/L
    return 1.-smooth(0,width*.5,abs(k-j))
  }
- const phase=(l,r)=>{let w=clamp((j-l)/(r-l));return mix(w,smooth(0,1,w),.45)}
+ let splice=0
+ const phase=(l,r)=>{splice=l;let w=clamp((j-l)/(r-l));return mix(w,smooth(0,1,w),.45)}
  let fade=.0
  mode=s.mirageState;light={day:0,sunset:1,blue_hour:2,rain:3}[s.light]??1
  rain=light===3?.937:0;hues=[...tones[light]];rise=mode===3?1:0;palette=0
@@ -4620,6 +4729,8 @@ function setupCamera(s,j,L){
       break
    default:near(major[0])
  }
+ // Only an actual edit releases the shot's architectural detail.
+ view.take=splice?s.id+'@'+splice:s.id
  return fade
 }
 
@@ -4686,6 +4797,7 @@ function paintMovie(){
  const L=s.endSec-s.startSec,offset=p-s.startSec
  movie.cameo=null
  const f=(tales?Snapshots.frame:movie.street?streetView:setupCamera)(s,clamp(offset/L),L)
+ view.take??=s.id
  if(movie.cue!==s.id){
     movie.cue=s.id
     $('#verse').textContent=s.caption
@@ -4736,6 +4848,7 @@ function exitMovie(takeover=false){
  if(!takeover){
    ;({view,t,mode,light,palette,zone,tag,shot,tab,paused,route,seat,stop,personAt,hues,rise,rain,quiet,roaming,saluteUntil}=movie.saved)
  }else{
+   delete view.take
    quiet=movie.saved.quiet
    if(rise>.5)mode=3
    paused=idle()
