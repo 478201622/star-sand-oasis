@@ -3378,12 +3378,70 @@ async function unpackIsland(text){
  const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'))
  return new Response(stream).arrayBuffer()
 }
+// A single mesh can span an entire district. A nearby wall may fill the
+// view while thousands of paving and dune faces are behind the camera.
+// Cull consecutive index ranges without changing the original triangle
+// order, normals, shadows, or the number of draw calls.
+function districtBlocks(m,bytes,offset,ibo){
+ if(m.tri<1024||m.life||m.anim||m.mirror||m.alpha||m.wellRef||
+    !/^(sand|rose|citadel|garden|canopy|D[0-4]|Pass|Court|Quay|lakework|PAD|wire|gate|loggia)$/.test(m.name))return null
+ const span=48*3,p=new Float32Array(bytes,offset,m.n*6)
+ const ix=new Uint32Array(bytes,offset+m.n*24,m.tri*3).slice()
+ const groups=Math.ceil(ix.length/span)
+ const boxes=new Float32Array(groups*6)
+ for(let i=0,j=0;i<ix.length;i+=span,j+=6){
+    let x=Infinity,y=x,z=x,X=-x,Y=X,Z=X
+    const end=min(i+span,ix.length)
+    for(let k=i;k<end;k++){
+       const v=ix[k]*6,a=p[v],b=p[v+1],c=p[v+2]
+       x=min(x,a);y=min(y,b);z=min(z,c)
+       X=max(X,a);Y=max(Y,b);Z=max(Z,c)
+    }
+    boxes[j]=x;boxes[j+1]=y;boxes[j+2]=z
+    boxes[j+3]=X;boxes[j+4]=Y;boxes[j+5]=Z
+ }
+ return {ibo,ix,span,boxes,on:new Uint8Array(groups),dirty:true}
+}
+function blockCount(blocks,planes){
+ const {on,span,boxes,ix}=blocks
+ let size=0
+ for(let i=0,j=0;i<on.length;i++,j+=6){
+    let show=1
+    for(let k=0;k<planes.length;k++){
+       const n=planes[k]
+       if(n[0]*boxes[j+n[4]]+n[1]*boxes[j+n[5]]+n[2]*boxes[j+n[6]]<n[3]){show=0;break}
+    }
+    if(show!==on[i]){blocks.dirty=true;on[i]=show}
+    if(show)size+=min(span,ix.length-i*span)
+ }
+ return size/3
+}
+function bindBlocks(gl,blocks,count){
+ const {on,span,ix}=blocks
+ if(!blocks.buffer){
+   blocks.buffer=gl.createBuffer()
+   blocks.list=new Uint32Array(ix.length)
+ }
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,blocks.buffer)
+ if(!blocks.dirty)return
+ let at=0
+ for(let j=0;j<on.length;){
+    if(!on[j]){j++;continue}
+    const begin=j*span
+    while(j<on.length&&on[j])j++
+    const end=min(j*span,ix.length)
+    blocks.list.set(ix.subarray(begin,end),at);at+=end-begin
+ }
+ gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,blocks.list,gl.DYNAMIC_DRAW,0,count*3)
+ blocks.dirty=false
+}
 function loadMesh(gl,manifest,bytes){
  let start=0
  const out=manifest.map(entry=>{
    const {n,tri,lo,hi}=entry
    const vao=gl.createVertexArray();gl.bindVertexArray(vao)
    const vbo=gl.createBuffer(),ibo=gl.createBuffer()
+   const blocks=entry.family!=null?districtBlocks(entry,bytes,start,ibo):null
    gl.bindBuffer(gl.ARRAY_BUFFER,vbo)
    gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(bytes,start,n*24),gl.STATIC_DRAW);start+=n*24
    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo)
@@ -3393,7 +3451,7 @@ function loadMesh(gl,manifest,bytes){
      gl.vertexAttribPointer(i,size,type,i>0,24,offset)
    }
    gl.bindVertexArray(null)
-   return {...entry,vao,center:lerp(lo,hi,.5),radius:hypot(...sub(hi,lo))*.5}
+   return {...entry,vao,blocks,center:lerp(lo,hi,.5),radius:hypot(...sub(hi,lo))*.5}
  })
  if(start!==bytes.byteLength)throw Error('模型长度与清单不符')
  return out
@@ -3706,7 +3764,14 @@ async function oasisGraphics(canvas,manifest,blob,progress=()=>{}){
       countVisible.set(tag,shown.length)
       return shown.length>0||moving&&m.name==='TEMPLE'
    })
-   const choice=chooseGeometry(mainSet,b.eye,cam,o,population,limit,cached?countVisible:null,frameVisible,cached?history:null,w/h)
+   // The same padded planes feed accounting and drawing. The largest
+   // vertex motion here is the market curtain (under 0.60 metres).
+   const clipped=cached&&!cam.take&&!o.measureLevels?new Map():null
+   if(clipped){
+      const planes=frustum.map(n=>[...n,dot(n,b.eye)-.83,n[0]<0?0:3,n[1]<0?1:4,n[2]<0?2:5])
+      for(const g of mainSet)for(const m of g)if(m.blocks)clipped.set(m,blockCount(m.blocks,planes))
+   }
+   const choice=chooseGeometry(mainSet,b.eye,cam,o,population,limit,cached?countVisible:null,frameVisible,cached?history:null,w/h,clipped)
    const groundContacts=Object.values(population).flat().flatMap(q=>q.feet?q.feet.map(v=>({...v,sole:true})):[q]).concat(o.quiet||o.single?[]:meta.life.guests,meta.life?.animals||[]).sort((a,c)=>hypot(...sub(a.p,b.eye))-hypot(...sub(c.p,b.eye))).slice(0,22)
    const centres=groundContacts.flatMap(q=>[...q.p,q.sole?2.82:1])
    const shadowKey=key
@@ -3825,8 +3890,12 @@ async function oasisGraphics(canvas,manifest,blob,progress=()=>{}){
        }
        gl.uniform4fv(prog.loc.pose,transforms.flatMap(q=>[...q.p,q.yaw]))
        if(prog.loc.heat)gl.uniform1fv(prog.loc.heat,transforms.map(q=>q.fire||0))
-       const triangles=mode===2&&southMirror&&m.southCount?m.southCount:m.tri
+       const triangles=mode===0?(clipped?.get(m)??m.tri):mode===2&&southMirror&&m.southCount?m.southCount:m.tri
+       if(!triangles)continue
+       const partial=mode===0&&triangles!==m.tri
+       if(partial)bindBlocks(gl,m.blocks,triangles)
        gl.drawElementsInstanced(gl.TRIANGLES,triangles*3,gl.UNSIGNED_INT,0,transforms.length)
+       if(partial)gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.blocks.ibo)
        stats.draws++
        stats.tris+=triangles*transforms.length
        stats[['visible','shadow','reflected','shadow','reflected'][mode]]+=triangles*transforms.length
@@ -4197,11 +4266,13 @@ function beginLevels(mem,eye,front,view,aspect){
  const d=mem.eye?hypot(...sub(eye,mem.eye)):Infinity
  if(d>5.5||cut!==mem.cut||dot(front,mem.front)<.57||
     abs(mem.fov-view.fov)>14||abs(mem.aspect-aspect)>.15)mem.grades.clear()
+ mem.frame=(mem.frame||0)+1
  mem.eye=eye;mem.cut=cut;mem.front=front;mem.fov=view.fov;mem.aspect=aspect
  const plans=meta.shotLevels
  return cut&&plans?plans.cuts[cut]?.[aspect<1.31?0:aspect<=1.87?1:2]:null
 }
-function chooseGeometry(all,eye,view,state,pop,limit=218400,visible=null,poses=null,history=null,aspect=1){
+function chooseGeometry(all,eye,view,state,pop,limit=218400,visible=null,poses=null,history=null,aspect=1,clipped=null){
+ const price=m=>clipped?.get(m)??m.tri
  const visiting=state.single?'':districtAt(eye,state)
  const pool=[],signal=new Map(),front=basis(view).front
  const plan=beginLevels(history,eye,front,view,aspect)
@@ -4263,7 +4334,7 @@ function chooseGeometry(all,eye,view,state,pop,limit=218400,visible=null,poses=n
     if(m.name==='TEMPLE'&&!state.single&&state.rise<.168)continue
     const apply=m.name==='TEMPLE'?[0,-34,.7-22.*(1.-state.rise)]:m.name==='DROM'?[5.1,-86.7,1.18]:[0,0,0]
     const count=shown??(m.name==='H3_back'||m.name==='BOAT'?4:m.name==='H3'?2:1)
-    if(g.length===1||state.single){pool.push(m);reserve+=m.tri*count;continue}
+    if(g.length===1||state.single){pool.push(m);reserve+=price(m)*count;continue}
     // Moving boats, balloons and cabins share meshes across instances.
     // Select their nearest *visible* instance, not the local model origin.
     if(poses&&(m.name==='H3'||m.name==='BOAT'||m.name==='CAR')){
@@ -4287,11 +4358,12 @@ function chooseGeometry(all,eye,view,state,pop,limit=218400,visible=null,poses=n
     let want=quality<=1.06?0:quality<=5.7?1:2
     if(targetDist<2.5&&quality<2.14)want=0
     if(m.tier===-1){
-       const gate=m.name==='gate'&&distance<7.62
+       const gate=m.name==='gate'&&distance<(clipped?14:7.62)
        const room=m.name==='loggia'&&distance<4.8&&eye[0]*m.wall>2.
        const spill=m.name==='lakework'&&distance<52.&&eye[1]<-5.
        const arcades=m.name==='Court'&&abs(eye[0])<10.518&&eye[1]>=-18.27&&eye[1]<8.25&&eye[2]<14.88
-       const local=visiting===m.name&&(!m.harbour||distance<(m.harbour==='grove'?7.3:11.5))||arcades
+       const closePalms=clipped&&(m.harbour==='grove'||m.harbour==='lamps')&&distance<26.
+       const local=closePalms||visiting===m.name&&(!m.harbour||distance<(m.harbour==='grove'?7.3:11.5))||arcades
        if(gate||room||spill||local){
           want=-1
           quality=gate||room||local?-43.:-4.59
@@ -4301,6 +4373,12 @@ function chooseGeometry(all,eye,view,state,pop,limit=218400,visible=null,poses=n
     // If the nearest part of an architectural group is within a few
     // paces, protect the ordinary model even when the room is busy.
     if(distance<8.4&&want>=0&&m.tier===-1&&m.name!=='loggia')quality=min(quality,-22.)
+    if(clipped){
+       // Keep the rocky silhouette and the nearest lit facade stable. A
+       // street's walls can be just outside the district's walking bounds.
+       if(m.name==='citadel'||m.name==='rose')quality=-17
+       if(/^D[1-4]$/.test(m.name)&&distance<9.)quality=min(quality,-47)
+    }
     const i=g.findLastIndex(a=>a.tier<=want)
     if(m.harbour==='shore'&&distance<10.6)quality=-45.
     if(m.harbour&&distance<6.5)quality=-61.
@@ -4308,7 +4386,7 @@ function chooseGeometry(all,eye,view,state,pop,limit=218400,visible=null,poses=n
     const lock=m.name==='Quay'&&distance<6.35&&m.tri<1400||m.name==='Pass'&&distance<1.6
     const item={i:max(0,i),g,score,count,lock,range:distance}
     signal.set(m.family,item)
-    reserve+=g[item.i].tri*count
+    reserve+=price(g[item.i])*count
  }
  // In the aerial reveal the full domes, west stair and gallery are in
  // focus throughout the dolly, including its first and last frames.
@@ -4330,27 +4408,33 @@ function chooseGeometry(all,eye,view,state,pop,limit=218400,visible=null,poses=n
    const signed=plan?.[history.plans.get(g)]
    if(signed!=null){
       item.i=signed
-   }else if(last&&last.eye){
+   }else if(last&&last.eye&&!(clipped&&raw<last.i&&item.range<45&&history.frame-last.seen>8)){
+      // Re-enter at the preferred level after a group left the frame.
       const shift=hypot(...sub(last.eye,eye)),angle=dot(last.front,front)
       const mobile=m.name==='H3'||m.name==='BOAT'||m.name==='CAR'
       const moved=mobile?abs((item.range??0)-(last.range??0)):shift
       // A walk cycle, a boat passing out of view or a step back over the
       // district boundary should never flip a whole facade back and forth.
       const liveFocus=item.score<=-23||item.lock
-      const release=mobile?5.5:m.name==='gate'||m.name==='loggia'?1.6:liveFocus?2.4:7.2
-      const hold=moved<release&&angle>.601&&abs(view.fov-last.fov)<9
-      const entering=raw<last.i&&liveFocus&&last.score> -23.
-      if(!item.lock&&hold&&!entering)item.i=last.i
+      const release=mobile?5.5:m.name==='gate'||m.name==='loggia'?2.4:liveFocus?3.6:clipped?min(34.,13.+.27*(item.range||0)):7.2
+      const hold=moved<release&&angle>(clipped&&!mobile?-.14:.601)&&abs(view.fov-last.fov)<9
+      const entering=raw<last.i&&liveFocus&&(last.score> -23.||raw===0&&last.score>-39.)
+      // Delay an upgrade of a distant building while the visitor turns.
+      // The quay and the facade behind it can occupy very different depths.
+      const skyline=clipped&&state.observer&&/^D[1-4]$/.test(m.name)&&item.range>41&&view.fov>49&&raw<last.i
+      if(!item.lock&&(hold||skyline)&&!entering)item.i=last.i
       else if(raw<last.i&&!liveFocus&&!item.lock){
          item.i=last.i
-         item.request=raw
-         item.previous=last
-         restore.push(item)
+         if(!clipped||mobile||shift>release||angle<-.14||abs(view.fov-last.fov)>=9){
+            item.request=raw
+            item.previous=last
+            restore.push(item)
+         }
       }
       // New groups on the periphery yield to already visible architecture.
       if(item.i===last.i)item.score-=min(2.45,.62+1.61*max(0,angle))
    }
-   reserve+=(g[item.i].tri-g[raw].tri)*count
+   reserve+=(price(g[item.i])-price(g[raw]))*count
  }
  // Give interactive views some headroom for the changing cost of performers,
  // water and shadows. A promotion needs spare capacity; a demotion only
@@ -4362,16 +4446,21 @@ function chooseGeometry(all,eye,view,state,pop,limit=218400,visible=null,poses=n
     for(let item of sorted){
        let {g,i,score}=item
        if(!g[i+1]||item.lock)continue
-       const priority=score-.739*i-(g[i+1].tier===3?9.98:0.)
+       let next=i+1
+       while(g[next]&&price(g[next])>=price(g[i]))next++
+       if(!g[next])continue
+       item.next=next
+       const priority=score-.739*i-(g[next].tier===3?9.98:0.)
        if(!best||priority>best.priority){item.priority=priority;best=item}
     }
     if(!best||reserve<=limit&&best.priority< -20)break
-    reserve-=(best.g[best.i].tri-best.g[++best.i].tri)*(best.count??1)
+    reserve-=(price(best.g[best.i])-price(best.g[best.next]))*(best.count??1)
+    best.i=best.next
  }
  if(restore.length&&reserve<limit-headroom){
     restore.sort((a,b)=>a.score-b.score)
     for(const item of restore){
-       const {g,i,request,count}=item,cost=(g[request].tri-g[i].tri)*count
+       const {g,i,request,count}=item,cost=(price(g[request])-price(g[i]))*count
        // Ignore transient spare capacity at frame edges and during a turn.
        const prev=item.previous
        if(reserve+cost>limit-headroom-4800){prev.ready=0;continue}
@@ -4382,7 +4471,8 @@ function chooseGeometry(all,eye,view,state,pop,limit=218400,visible=null,poses=n
  }
  for(const item of sorted){
     const {g,i}=item,prev=grades?.get(g)
-    if(grades&&prev?.i!==i)grades.set(g,{i,eye,front,fov:view.fov,range:item.range,score:item.baseScore})
+    if(grades&&prev?.i!==i)grades.set(g,{i,eye,front,fov:view.fov,range:item.range,score:item.baseScore,seen:history.frame})
+    else if(prev)prev.seen=history.frame
     pool.push(g[i])
  }
  return pool
