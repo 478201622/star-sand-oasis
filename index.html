@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="从沙丘跟随驼队进城，越过水庭，在日轮大厅和琉璃悬园里自由漫步。星沙绿洲 D02 实时三维场景。">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#102136"><title>星沙绿洲 · 琉璃悬园城　|　D 02</title>
+<style>*{box-sizing:border-box}
+:root{--ink:#102536;--deep:#0d1e30;--pale:#fff2d4;--dim:#adbbc0;--gold:#edc787;--edge:#bbd0cb2b;--serif:'Noto Serif SC','Songti SC',STSong,SimSun,serif}
+body,html{margin:0;color:var(--pale);background:var(--deep);font:14px/1.54 'Microsoft YaHei',system-ui,sans-serif;scrollbar-color:#56717a var(--deep)}
+button,input,textarea{font:inherit;color:inherit}button,a{cursor:pointer;touch-action:manipulation}button{border:1px solid transparent;white-space:nowrap;padding:6px 9px;background:none;border-radius:4px;transition:color .17s,background .17s,border .17s}
+button:hover,a:hover{color:#fff6dd;background:#ffffff0e}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #efc47d;outline-offset:2px}
+button[aria-pressed=true]{color:var(--pale);background:#285759;border-color:#508887}
+a{color:var(--dim);text-decoration:none}
+[hidden]{display:none!important}h1,h2,h3,h4,p{margin:0}
+#app{display:grid;grid-template-columns:minmax(0,1fr) clamp(316px,23.6vw,392px);height:100vh;height:100dvh}
+#scene{position:relative;isolation:isolate;overflow:hidden;min-height:0;min-width:0;background:#213353}
+#world{display:block;width:100%;height:100%;cursor:grab;touch-action:none;outline:none}
+#world:active{cursor:grabbing}
+#scene:before,#scene:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:1}
+#scene:before{background:linear-gradient(180deg,#08132288,transparent 21%)}
+#scene:after{background:linear-gradient(0deg,#060d1dba,transparent 22%)}
+#brand,#info,#actions,#compass,#toast{position:absolute;z-index:2}
+#brand,#info,#compass{pointer-events:none;text-shadow:0 2px 12px #0e1935ac}
+#brand{display:flex;align-items:center;gap:14px;top:26px;left:29px}
+#brand svg{color:#ffdfa3;filter:drop-shadow(0 1px 6px #37272671)}
+#brand h1{font:600 clamp(19px,1.56vw,32px)/1.4 var(--serif);letter-spacing:.127em}
+#brand h1 span{color:var(--gold)}
+#brand small{font:10px/1.4 Georgia,serif;letter-spacing:.183em;display:block;margin-top:4px;color:#ffedc5}
+#actions{top:29px;right:27px;padding:3px;background:#0e2038a8;border:1px solid #fff2ce3b;backdrop-filter:blur(16px);border-radius:6px;display:flex}
+#actions button{font-size:12px;letter-spacing:.06em;padding:6px 10px}
+#actions button:is(:hover,[aria-pressed=true]){background:#fde4b7;color:#13283c}
+#info{bottom:clamp(23px,4vh,54px);left:clamp(25px,3.2vw,61px);right:95px}
+#tag,.caps{color:var(--gold);font-size:12px;letter-spacing:.2em;display:flex;align-items:center;gap:12px}
+#tag:before{content:"";background:currentColor;width:28px;height:1px}
+.heading{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+#glimpse{pointer-events:auto;font:500 13px/1.55 var(--sans,Arial,sans-serif);letter-spacing:.076em;background:#0e1b29b0;color:#ffdfaa;border:1px solid #efc58978;border-radius:2px;padding:6px 13px}
+#glimpse:hover,#glimpse:focus-visible{color:#11252a;background:#ffda9b}
+@media(max-width:750px){.heading{gap:4px 9px}#glimpse{font-size:11px;letter-spacing:.03em;padding:5px 7px}body:not(.roaming) #glimpse{margin:4px 0}#info:has(#glimpse:not([hidden])){right:16px}}
+@media(max-width:380px){.heading:has(#glimpse:not([hidden])) h2{font-size:18px!important}}
+#info h2{font:500 clamp(27px,2.5vw,53px)/1.43 var(--serif);letter-spacing:.086em;margin:5px 0}
+#caption{font-size:13px;letter-spacing:.071em;color:#fff8e9}
+#compass{right:31px;bottom:34px;color:#ffdb96;width:72px}
+#toast{pointer-events:none;opacity:0;top:14%;left:50%;max-width:85%;transform:translateX(-50%);transition:opacity .28s;padding:10px 18px;color:#fff6de;background:#122334d9;font-size:13px;border-radius:5px}
+#wait{display:grid;place-content:center;gap:10px;position:absolute;inset:0;z-index:7;background:radial-gradient(ellipse at 50% 25%,#254966,#0b1f31 73%);padding:5%;text-align:center}
+#wait{background:radial-gradient(ellipse at 50% 10%,#3d5354,#1d323b 42%,#101f2b 90%);justify-items:center}
+#wait svg{color:#efcd91;stroke-width:.95;margin-bottom:10px;filter:drop-shadow(0 0 18px #ffbe785c)}
+#wait i{width:min(232px,64vw);background:#c9a77242;height:2px;margin:13px 0 5px;display:block}
+#wait i:before{content:"";display:block;height:100%;width:var(--ready,5%);background:#efcc8c;box-shadow:0 0 9px #ffba5899;transition:width .5s ease-out}
+@media(prefers-reduced-motion:no-preference){#wait svg{animation:compass 44s linear infinite}@keyframes compass{to{transform:rotate(360deg)}}}
+#wait b{font:500 33px/1.56 var(--serif);letter-spacing:.31em;text-indent:.31em;color:#f6d395}
+#wait span{color:var(--dim);font-size:13px;letter-spacing:.1em}
+#dock{overflow:auto;scrollbar-width:thin;color:#e6ebdf;background:linear-gradient(170deg,#1a384a 0,#122637 37%,#0e2031 100%);border-left:1px solid #e9d39849}
+#side{max-width:520px;margin:auto;padding:26px clamp(18px,1.68vw,33px) 20px}
+.line{display:flex;align-items:center;justify-content:space-between}
+#edition,.caps{font:11px/1.35 Georgia,serif;letter-spacing:.166em;color:var(--gold)}
+#edition button{font:11px/1.2 'Microsoft YaHei',sans-serif;letter-spacing:.04em;padding:5px}
+#edition #help{font:italic 14px Georgia,serif;padding:0;border:1px solid #f6d59e73;border-radius:50%;width:23px;height:23px;margin-left:6px}
+h3{font:500 clamp(22px,1.62vw,31px)/1.49 var(--serif);letter-spacing:.09em;margin:14px 0 13px}
+h4{font-size:14px;font-weight:500;letter-spacing:.064em}
+#street{font-size:12px;padding:6px 10px;color:#f7daa2;background:linear-gradient(100deg,#854c376a,#75433137);border:1px solid #eab57b5c}#street:hover{background:#a76439aa}#street b{font-size:14px;padding-right:4px}
+#zones{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+#zones button{display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 3px;color:#c7d5d9;border-color:var(--edge);font-size:13px}
+#zones span{font-size:10px;letter-spacing:.036em;opacity:.76;font-family:Georgia,serif}
+#zones button[aria-pressed=true]{background:#f3d69c;color:#272635;border-color:#f3d69c}
+#skyPanel,#section,#tour,footer{border-top:1px solid var(--edge);margin-top:18px;padding-top:14px}
+body:not(.roaming) #windSound{display:none}
+#windSound{padding:3px 7px;font-size:11.5px;min-width:79px;color:#c3d1d5;border-color:#e9cf9536}
+#windSound[aria-pressed=true]{color:#f6e8cd;border-color:#80b3a9}
+#appearance,#tour span,#ordinal{padding:3px 0;font-size:11.5px;color:#b4c4cb}
+#times,#lights,#palettes,.two,#choices,#subChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:9px}
+#times button,#choices button,#subChoices button,#palettes button{display:flex;justify-content:flex-start;align-items:center;gap:9px;font-size:12px;padding:8px 9px;color:#cedadb;white-space:normal;line-height:1.5;text-align:left;min-width:0;text-wrap:balance}
+#times button{background:#ffffff06;border-color:#66899059}
+#times i,#palettes i{width:11px;height:11px;box-shadow:0 0 11px var(--t);background:var(--t);border-radius:50%;flex-shrink:0}
+#times button[aria-pressed=true],#palettes button[aria-pressed=true]{background:#c8ae7321;border-color:#edc787b5;color:#ffe4b5}
+#times button:hover,#choices button:hover,#subChoices button:hover{background:#91aca72c}
+#lights{grid-template-columns:repeat(4,1fr)}
+#lights button{font-size:12px;padding:5px 1px}
+#palettes i{border-radius:1px;width:18px;box-shadow:none}
+#tabs{display:flex;gap:2px;justify-content:space-between}
+#tabs button{font-size:13px;letter-spacing:.05em;color:var(--dim);padding:4px 1px 7px;flex:1;border-radius:0;white-space:nowrap}
+#tabs button:last-child{color:#e8c18e}
+#lanes{display:flex;align-items:center;background:#b887471a;gap:8px;width:100%;text-align:left;border-color:#c4874352;margin-top:7px;color:#f2d4a4;padding:7px 10px;font-size:13px}
+#lanes:hover{background:#a5603b42}
+#lanes i{font-style:normal}#lanes span{margin-left:auto;font-size:11px;color:#c99f72}
+#tabs button[aria-pressed=true]{border:1px solid transparent;border-bottom:2px solid var(--gold);background:transparent;color:var(--gold)}
+#placeLine{margin-top:12px}
+#placeLine h4{font:500 17px/1.54 var(--serif)}
+#ordinal{font-size:10px;letter-spacing:.147em;white-space:nowrap}
+#choices,#subChoices{gap:4px}#choices button,#subChoices button{background:#71969c1e;gap:6px;padding:7px 8px;font-size:12px}
+#choices button[aria-pressed=true],#subChoices button[aria-pressed=true]{color:#fff3d8;background:#255258;border-color:#437773}
+#choices small{font:italic 11px Georgia,serif;color:#dec795}
+#subChoices:empty{display:none}
+#choices .wide{grid-column:1/-1}
+#transport{margin:14px 0 4px;display:flex;align-items:center;gap:6px;border:1px solid var(--edge);padding:6px;background:#08162566;border-radius:5px}
+input[type=range]{accent-color:#efc888;cursor:pointer;min-width:34px}
+#transport button{font-size:12px;min-width:27px;padding:4px 2px;color:var(--gold)}
+#seek{flex:1}#counter{font-variant-numeric:tabular-nums;font-size:11px}
+#tour .two button{font-size:12px;padding:8px 3px;background:#285258;border-color:#557a7a}
+#tour #full,button.primary{background:#ebcb91;color:#16263a;border-color:#efca8d}
+footer{display:flex;justify-content:space-between;gap:4px;font-size:11.5px}
+dialog{background:#122b3d;color:#f3e6c9;border:1px solid #d2b27b77;max-width:min(92vw,458px);padding:30px;border-radius:8px;box-shadow:0 18px 75px #0005}
+dialog::backdrop{background:#080d1db0}
+dialog p,pre{white-space:pre-line;font:14px/1.8 'Microsoft YaHei',sans-serif;margin-top:10px}
+dialog .x{float:right;margin-top:-9px}
+textarea{border:1px solid #c5b28b66;background:#071828;width:100%;padding:9px;border-radius:4px;resize:vertical;margin-bottom:14px}#copied{display:block;margin-top:10px}
+body.fold #app,body.film #app{display:block}body.fold #scene,body.film #scene{position:fixed;inset:0;height:100dvh;z-index:20}
+body.fold #dock,body.film #dock,body.film :is(#info,#compass,#actions,#brand){display:none}
+:where(body.fold,body.film){overflow:hidden}
+#padWalk{position:absolute;z-index:3;bottom:clamp(15px,2.55vh,34px);left:clamp(25px,3.2vw,61px);right:93px;display:flex;align-items:center;gap:6px;pointer-events:none;font-size:12px;white-space:nowrap}
+#pedal{display:flex;gap:3px}
+#padWalk button,#padWalk output{position:relative;padding:7px 10px;background:#102237b8;border:1px solid #f0c7966b;color:#fff3d5;border-radius:5px}
+#padWalk button{pointer-events:auto;touch-action:none;user-select:none}
+#padWalk button:active{background:#36635b}
+#padWalk #hail{color:var(--ink);background:#ffde9f}
+#padWalk output{background:none;border:none;padding:5px;font-variant-numeric:tabular-nums}
+#pedal button{font-size:16px;line-height:1.37}
+body.roaming #info{bottom:calc(66px + 2.1vh)}
+body.roaming #tabs button{padding-inline:3px}
+body.film #padWalk{display:none}
+@media(hover:hover) and (pointer:fine){body.fold #padWalk{display:none}}
+@media(max-width:680px){#padWalk{left:14px;right:12px;bottom:10px;gap:4px}#padWalk button{padding:7px 8px;font-size:12px}#padWalk output{display:none}#pedal button{min-width:32px;height:34px}#padWalk #exitWalk{margin-left:auto}body.roaming #info{bottom:52px}body.roaming #compass{display:none}body.roaming #tag{display:none}}
+@media(max-width:365px){#padWalk button{padding:6px 5px}#padWalk{left:7px;right:7px}#tabs button{font-size:12px;padding-inline:3px}}
+#movie{position:absolute;inset:0;pointer-events:none;z-index:4}
+#dissolve{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at 54% 53%,#ffeac0,#dcad74 58%,#9a5036)}
+#subtitle{position:absolute;left:5.4vw;right:5.4vw;bottom:calc(7vh + 48px);text-shadow:0 1px 7px #020813,0 1px 21px #020813}
+#verse{font:500 clamp(18px,1.94vw,36px)/1.66 var(--serif);letter-spacing:.083em;text-wrap:balance}
+#spot{display:block;letter-spacing:.147em;color:var(--gold);font-size:clamp(11px,1vw,19px);margin-top:6px}
+#bar{display:flex;align-items:center;gap:13px;position:absolute;bottom:max(3vh,env(safe-area-inset-bottom));left:4.7vw;right:4.7vw;pointer-events:auto;color:#fff4de;font-size:13px;text-shadow:0 1px 6px #19162b}
+#bar button{background:#1424378c;padding:6px 9px}
+#movieTime{flex:1}
+#movieClock{white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(min-width:861px) and (max-height:800px){#side{padding-block:15px}h3{margin:8px 0}#zones button{padding-block:6px}#skyPanel,#section,#tour,footer{margin-top:13px;padding-top:11px}#choices button,#times button,#subChoices button{padding-block:6px}#brand svg{width:43px}}
+@media(max-width:1060px){#actions{top:23px;right:17px}#brand{left:20px;top:19px;gap:8px}#brand svg{width:38px}#brand small{font-size:8.5px}#brand h1{letter-spacing:.05em}#actions button{padding:6px 8px;font-size:11.5px}#compass{width:55px;right:20px;bottom:26px}}
+@media(max-width:860px){
+ #app{display:block;height:auto}
+ #scene{position:sticky;top:0;height:53svh;min-height:272px;z-index:8}
+ #dock{overflow:visible}
+ #side{max-width:680px;padding:15px 19px 34px}
+ h3{font-size:22px;margin:5px 0 9px}
+ #skyPanel,#section,#tour{margin-top:13px;padding-top:11px}
+ #brand{top:11px;left:16px}#brand h1{font-size:17px}#brand svg{height:38px}
+ #actions{top:11px;right:12px}
+ #info{bottom:16px;left:19px;right:64px}
+ #info h2{font-size:24px;margin:3px 0}#caption{font-size:11px;line-height:1.55}
+ #tag{font-size:10px}#compass{bottom:14px;right:16px;width:45px}
+ #times button,#choices button,#subChoices button,#tour button{min-height:39px}
+ #edition{font-size:10px}#choices button,#subChoices button{padding:9px 10px;font-size:13px}
+ #bar{gap:6px}#bar button{padding:6px;font-size:11.5px}#movieClock{font-size:11px}
+}
+@media(max-width:548px){
+ #brand small,#brand svg{display:none}#brand h1{font-size:15px;letter-spacing:.02em}#brand{top:20px;left:13px}
+ #actions button{padding:6px 5px;font-size:11px}
+ #caption{max-width:290px}#info h2{font-size:22px}
+ #bar{display:grid;grid-template-columns:1fr 2fr 1fr 1fr;gap:8px}
+ #movieTime{grid-area:1/1/2/-1}
+ #subtitle{bottom:calc(5vh + 71px)}
+ #movieClock{text-align:center}
+}
+@media(max-width:379px){#brand h1{font-size:13px}#actions{top:9px;right:7px}#actions button{padding-inline:3px}#tabs button{font-size:13px}#side{padding-inline:14px}}
+@media (max-height:480px) and (orientation:landscape){#scene{height:82svh;min-height:215px}#subtitle{bottom:15vh}#verse{font-size:16px}#bar{bottom:6px}}
+@media(prefers-reduced-motion:no-preference){.return #dock,.return #info,.return #brand{animation:reveal .47s both}@keyframes reveal{from{opacity:0}to{opacity:1}}}
+/* Field map and small, optional walking controls. */
+#dromButtons{display:flex;align-items:center;padding:3px;margin:0 0 10px;background:#0b20317d;border:1px solid #e9cf952b;border-radius:6px}
+#dromButtons button{padding:7px 1px;font-size:12px;flex:1;letter-spacing:.018em;white-space:nowrap}
+#dromButtons button:first-child{flex:1.12;background:#dbb478;color:#16283a;font-weight:600}
+#dromButtons #seeHall{flex:.61;color:#f5ce93}
+#dromButtons button:last-child{color:#badecf}
+#trail{position:absolute;top:94px;left:50%;transform:translateX(-50%);z-index:3;white-space:nowrap;display:flex;align-items:center;gap:9px;border-radius:6px;background:linear-gradient(120deg,#0e2236eb,#0e2731cc);border:1px solid #e6c79555;box-shadow:0 3px 10px #00182842;padding:4px 6px 4px 11px;backdrop-filter:blur(12px);font-size:13px}
+#trailArrow{color:#f4d397}#walkRemain{font-variant-numeric:tabular-nums;font-size:12px;color:#f7d99b}
+#trail button{padding:4px 7px;font-size:12px}
+#trail #autoWalk{background:#276055;color:#f9efd6;border-color:#86c9b66e}
+#trail #clearTrail{font-size:18px;padding:1px 5px;color:#ced8d2}
+body.film #trail,body.fold #trail{display:none}
+#padWalk #walkSound[aria-pressed=true]{color:#192f3c;background:#e7cf9d}#padWalk #openGuide{background:#193c45;color:#f6d9a0}
+#routeBook{padding:0;width:min(856px,96vw);max-width:96vw;max-height:min(95dvh,970px);overflow:auto;background:linear-gradient(115deg,#1a3546,#0e2030);border-radius:8px;overscroll-behavior:contain}
+#routeBook[open]{display:grid;grid-template-columns:1.02fr 1fr;align-items:center}
+#tally{grid-column:2;grid-row:1;padding:22px 24px 18px;align-self:stretch;display:flex;flex-direction:column}
+#tally .mapTitle{display:flex;align-items:center;justify-content:space-between}
+#tally .x{font-size:12px;color:#d4d5ca;padding:4px 0 4px 6px;margin:0}
+#routeBook h3{font-size:26px;line-height:1.3;letter-spacing:.14em;margin:7px 0 4px}
+#routeFrom,#tripLength{font-size:12.5px;color:#c2d2cf}
+#paths{display:flex;gap:20px;margin:11px 0 8px;border-bottom:1px solid var(--edge)}
+#paths button{background:none;color:#b8cace;padding:6px 1px;border-color:transparent;border-radius:0;letter-spacing:.07em}
+#paths button[aria-pressed=true]{border-bottom:2px solid var(--gold);color:var(--gold)}
+#routeList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:6px;row-gap:2px;margin-bottom:10px}
+#routeList button{display:flex;align-items:center;font-size:13px;text-align:left;color:#e5e6d9;line-height:21px;padding:4px 6px;border:1px solid transparent}
+#routeList button span{color:var(--gold);font:12px Georgia,serif;letter-spacing:.08em;margin-right:10px}
+#routeList button.off{color:#859ba2}
+#routeList button[aria-pressed=true]{background:#21494f;border-color:#62918a;color:var(--pale)}
+#paperTarget{padding-top:11px;border-top:1px solid var(--edge);margin-top:auto}
+#tripName{font:500 18px/1.4 var(--serif);letter-spacing:.06em}
+#tripLength{margin-top:4px}
+#planPaper{grid-row:1;grid-column:1;margin:16px 0 16px 16px;box-shadow:inset 0 0 28px #05213069;border:1px solid #d4c8a330;align-self:stretch;display:flex;flex-direction:column;justify-content:center;background:#142b37}
+#townMap{display:block;width:100%;cursor:crosshair;margin-block:auto;touch-action:manipulation}
+#planKey{display:flex;gap:19px;font-size:11px;color:#d6d8cc;justify-content:center;padding:12px 6px}
+#planKey span:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:#edc787}
+#planKey span:first-child:before{background:#75f1da}#planKey span:last-child:before{background:#da8350}
+#goLine{display:flex;gap:10px;margin:11px 0 7px}
+#goLine button{flex:1;padding:8px 5px;font-size:13px;letter-spacing:.07em}
+#routeOnly{border-color:#d6c89366;color:var(--pale)}
+#routeBook button:disabled{opacity:.42;cursor:default}
+#routeBook small{font-size:11px;color:var(--dim)}
+@media(max-width:910px){#trail{top:61px}#padWalk output{display:none}#padWalk #openGuide span{display:none}}
+@media(min-width:861px) and (max-width:948px){#trail{top:80px}}
+@media(max-width:695px){
+ #routeBook[open]{grid-template-columns:minmax(0,1fr);width:min(440px,95vw)}
+ #tally{grid-column:1;grid-row:1;padding:14px 17px}
+ #planPaper{grid-column:1;grid-row:2;margin:0 15px 14px}
+ #routeList button{font-size:13px;line-height:23px}
+ #routeBook h3{font-size:21px}
+ #trail{top:53px;max-width:calc(100% - 14px);padding:3px 4px 3px 9px;gap:6px;font-size:12px}
+ #trailArrow{width:19px;height:19px}
+ #trail button{padding:4px 6px}
+ #dromButtons button{min-height:34px}
+}
+@media(max-width:492px){#padWalk #hail{position:absolute;right:0;bottom:42px}#padWalk:has(#hail:not([hidden])) + #trail{max-width:95vw}body.roaming:has(#hail:not([hidden])) #info{right:92px}}
+@media(max-height:540px) and (orientation:landscape){#trail{top:49px}}
+@media(hover:none){body.fold #trail{display:flex;top:63px}}
+#wait{--ready:0%}
+body>#wait{position:fixed;inset:0;z-index:40;background:radial-gradient(ellipse at 50% 6%,#364e50 0%,#172f3a 47%,#0c1b2a 100%);overflow:auto}
+#wait small{font-size:12px;letter-spacing:.1em;color:#98b4b7;font-variant-numeric:tabular-nums}
+#wait em{font:normal 13px/1.6 var(--serif);letter-spacing:.44em;text-indent:.44em;color:#efdbb8;margin-top:-8px}
+#wait b{font-size:clamp(26px,6vw,36px)}
+#wait #retryLoad{background:#edc787;color:#102536;padding:8px 18px}
+body:has(>#wait:not([hidden])){overflow:hidden}
+@media(max-height:420px){#wait svg{height:50px;margin:0}#wait{padding:6px;gap:5px}#wait i{margin:6px 0}#wait em{margin:0}}
+</style></head>
+<body>
+<main id="app">
+ <section id="scene" aria-label="三维场景">
+  <canvas id="world" tabindex="0" aria-label="星沙绿洲。拖动旋转，滚轮缩放，按住 Shift 拖动平移"></canvas>
+  <header id="brand">
+   <svg width="56" height="56" viewBox="-28 -28 56 56" aria-hidden="true" fill="none" stroke="currentColor">
+    <circle r="22" opacity=".65"/><circle r="25" stroke-dasharray=".7 2.572"/><path d="M0-24 7-7 24 0 7 7 0 24-7 7-24 0-7-7Z"/><path d="M0-24 7-7 24 0 7 7 0 24-7 7-24 0-7-7Z" transform="rotate(45)"/>
+    <path d="M0-13 3-3 13 0 3 3 0 13-3 3-13 0-3-3Z" fill="currentColor"/><circle r="2.2" stroke="none" fill="#273449"/>
+   </svg>
+   <div><h1>星沙绿洲<span> · </span>琉璃悬园城</h1><small>OASIS DES ÉTOILES　 /　 JARDINS D’AZUR</small></div>
+  </header>
+  <nav id="actions" aria-label="画面工具">
+   <button id="still" title="暂停场景动画">暂停</button>
+   <button id="save" title="保存无界面 PNG">留影</button>
+   <button id="reset" title="复位机位">复位</button>
+   <button id="fold" title="按 F 收起或展开面板" aria-pressed="false">全景</button>
+  </nav>
+  <div id="info"><div id="tag"></div><div class="heading"><h2 id="title"></h2><button id="glimpse" hidden></button></div><p id="caption"></p></div>
+  <div id="compass" aria-hidden="true">
+   <svg viewBox="-30 -30 60 60"><g fill="none" stroke="currentColor"><circle r="22" opacity=".65"/><circle r="26" stroke-dasharray=".7 6.106"/><path d="M-28 0H28 M0-28V28" opacity=".44"/></g><g id="needle"><path d="M0-18 5 6 0 3-5 6Z" fill="currentColor"/><path d="M0 17-4 7 0 5 4 7Z" fill="#faf2de"/><text y="-21" text-anchor="middle" fill="currentColor" font-size="7">N</text></g></svg>
+  </div>
+  <div id="wait" role="status" aria-live="polite"><svg width="78" height="78" viewBox="-42 -42 84 84" fill="none" stroke="currentColor" aria-hidden="true">
+   <circle r="40" stroke-dasharray=".74 3.45"/><circle r="32" opacity=".6"/>
+   <path id="compassLeaf" d="M0-36 6-8 36 0 6 8 0 36 -6 8 -36 0 -6-8Z M0-20 4-4 20 0 4 4 0 20 -4 4 -20 0 -4-4Z"/>
+   <use href="#compassLeaf" transform="rotate(45)"/><circle r="4" fill="currentColor"/></svg>
+   <b>星沙绿洲</b><em>琉璃悬园城</em><i aria-hidden="true"></i><span>正在展开绿洲</span><small id="netHint"></small><button type="button" id="retryLoad" hidden>重新载入</button><noscript>请在浏览器中启用 JavaScript 后刷新。</noscript></div>
+  <div id="padWalk" hidden>
+    <div id="pedal"></div><button id="openGuide" title="按 M 打开城中路引">路引<span> · M</span></button><button id="walkSound" aria-pressed="false">听环境</button><button id="hail" hidden>招呼 · E</button>
+    <output id="distance">0.0 m</output><button id="exitWalk">退出漫步</button>
+  </div>
+  <div id="trail" hidden>
+     <svg id="trailArrow" viewBox="-14 -14 28 28" width="24" height="24" aria-hidden="true"><path d="M0-12 9 10 0 4-9 10Z" fill="currentColor"/></svg>
+     <span id="walkTarget"></span><span id="walkRemain"></span>
+     <button id="autoWalk" title="按 N 接手或继续">循路走</button><button id="clearTrail" aria-label="收起指路">×</button>
+  </div>
+  <div id="toast" role="status"></div>
+  <div id="movie" hidden><div id="dissolve"></div><div id="subtitle"><b id="verse"></b><small id="spot"></small></div>
+   <div id="bar"><button id="moviePlay">暂停</button><input id="movieTime" aria-label="导览进度" type="range" min="0" max="90" step=".01"><output id="movieClock"></output><button id="audio" hidden>开启声音</button><button id="movieExit">退出</button></div>
+  </div>
+ </section>
+ <aside id="dock">
+  <div id="side">
+   <div class="line" id="edition"><span>ATLAS　/　D · 02</span><div><button id="crowd" aria-pressed="true" title="显示或隐藏人群">人群</button><button id="note">记下机位</button><button id="help" aria-label="使用帮助">?</button></div></div>
+   <div class="line"><h3 id="panelHeading">绿洲漫游</h3><button id="street" title="播放一分钟行人视角导览"><b>▷</b> 巷陌一日 · 60 秒</button></div>
+   <div id="dromButtons"><button id="seeTrain" title="从沙丘随队走进西市，随时可以接手">随驼入城</button><button id="seeQuay" title="在交货台旁等候驼队">西市交货</button><button id="seeHall" title="走进日轮大厅，西侧有信使递交星图">入厅</button><button id="seeStairs" title="从泉庭拾级而上，穿过双环门去观象厅">穿城登楼</button><button id="openWalk">自由走</button></div>
+   <nav id="zones" aria-label="游览分区"></nav>
+   <section id="skyPanel">
+    <div class="line"><h4>星沙天象</h4><button id="windSound" type="button" aria-label="室外风雨声" aria-pressed="false" hidden>风雨声 · 关</button><button id="appearance" aria-expanded="false">光影与釉色　＋</button></div>
+    <div id="times"></div>
+    <div id="looks" hidden><div id="lights"></div><div id="palettes"></div></div>
+   </section>
+   <div id="transport" hidden><button id="play" aria-label="继续漫步">▶</button><input type="range" id="seek" min="0" max="100" step=".01" aria-label="路径进度"><output id="counter"></output><button id="leave">退出</button></div>
+   <section id="section">
+    <nav id="tabs" aria-label="选择游览方式"></nav>
+    <div class="line" id="placeLine"><h4 id="zoneTitle"></h4><small id="ordinal"></small></div>
+    <div id="choices"></div>
+    <div id="subChoices"></div>
+   </section>
+   <section id="tour">
+    <div class="line"><h4>星沙与万花筒</h4><span>电影导览</span></div>
+    <button id="lanes"><i>▷</i> 绿洲人家 · 街景短片 <span>90 秒</span></button>
+    <div class="two"><button id="quick">看一圈 · 60 秒</button><button id="full">全片 · 90 秒</button></div>
+   </section>
+   <footer><a href="#VISIT-chartPass">西案递图 ↗</a><a href="#DOVES">露台岩鸽 ↗</a><a href="#MIRAGE">星镜殿 ↗</a></footer>
+  </div>
+ </aside>
+</main>
+<dialog id="routeBook" aria-labelledby="mapTitle">
+ <div id="tally">
+    <div class="mapTitle"><div class="caps">OASIS　 ⁄　 02　　 FIELD MAP</div><form method="dialog"><button class="x" aria-label="关闭路引">关闭 ×</button></form></div>
+    <h3 id="mapTitle">城中路引</h3>
+    <div id="routeFrom"></div>
+    <div id="paths"><button id="sights">沿途各处</button><button id="encounters">城里的人</button></div>
+    <div id="routeList"></div>
+    <div id="paperTarget"><strong id="tripName"></strong><div id="tripLength"></div></div>
+    <div id="goLine"><button id="routeOnly">只指方向</button><button class="primary" id="routeGo">循路走　↗</button></div>
+    <small>按 N 可接手或继续，移动和转身也能接手。</small>
+ </div>
+ <div id="planPaper">
+  <canvas id="townMap" width="1236" height="1524" aria-label="按实景绘制的通行图，点编号选目的地"></canvas>
+  <div id="planKey"><span>你在这里</span><span>目的地</span><span>驼队</span></div>
+ </div>
+</dialog>
+<dialog id="guide">
+ <form method="dialog"><button class="x">关闭</button></form>
+ <div class="caps">FIELD GUIDE　/　D</div><h3>从南岸往北看</h3>
+ <p>拖动环视，滚轮或双指缩放，右键或按住 Shift 拖动平移。双击恢复构图。按 F 收起或展开面板，按空格暂停，Esc 退出当前路线。</p>
+ <p>点分区看景。选「路线」进入建筑或登上水渠，眼高 1.60 米，拖动看两侧，滚轮控制步伐。选「乘游」进入气球、缆车或花舟。选「驻足」停在屋顶，拖动环顾。</p>
+ <p>选「随驼入城」，可以跟着驼队走到交货台。沿途按方向键或拖动就能自己走。点「听环境」可听到脚步、驼铃与水声。风雨声默认关闭，可在「星沙天象」旁单独开启，走进大厅后会渐渐消退。在「西市交货」能直接遇到进城的驼队。从码头沿西岸走过月弓桥，穿过灯市就能走进泉庭，穿过北面的双环门就是日轮大厅。选「入厅」可直接站在门槛上，沿地上的星盘向左走，可以看信使递交星图。</p>
+ <p>选「穿城登楼」会经过日轮大厅，从泉庭一路走上观象厅。自由走时，正阶尽头左右两边都可以上楼。按 M 打开路引，选「沿途各处」找建筑，选「城里的人」找手艺人。可以只指方向或循路走，按 N 接手或继续。城里的人会在你靠近时忙起手里的活。按空格暂停，转身或移步就能离开。</p>
+ <p>选「漫步」可以在各片区自己走。用 W、S 前进后退，A、D 横移，按住 Shift 快走，拖动转身。手机可以按住画面里的方向键。也能按 G 就近落脚。到手艺人身边，朝向对方按 E。</p>
+ <p>在「居民」里选一个人，或直接点近处的手艺人。按 E 或再点一次，看看对方手里的物件。想拍空景可以关闭「人群」。</p>
+ <p>「流沙幻境」会唤醒星镜神殿。漫步时在殿中或汀桥切换天色，神殿会等你走回岸边再下沉。光线与釉色可分开试。导览中拖动画面或用滚轮可接手相机。</p>
+ <p>「街景」里有挑选流苏、剪下葡萄、书案校图等生活片段。点「绿洲人家」连看二十七个镜头，也可以逐一看四十二个机位。去香料铺等秤落平，去窑坊看陶师的试色砖，也能沿星镜殿的水池看八盏纸灯。街景标题旁的 ▷ 可播放这一处的短片。漫步走近时按 R 也能看，退出短片就能回到脚下。按 G 可在附近能走的地方落脚。</p>
+ <p>在「总览」下选择「沙地花园」，可沿九个机位从迎风坡看到芦苇小埠。用「下一处花园」切换，或到驿井旁步行。</p>
+ <p>「巷陌一日」把水阶、茶席、手艺人和街灯串成一分钟。也能看两条全城导览。可在放映时暂停、拖动进度和静音，按 Esc 回到原位。点击「记下机位」可以复制位置与建议。</p>
+</dialog>
+<dialog id="memo"><form method="dialog"><button class="x">关闭</button></form><div class="caps">FIELD NOTES</div><h3>把意见留给这个机位</h3>
+ <pre id="coords"></pre><textarea rows="3" placeholder="例如，入口第一道拱再高一点，能从池边看到穹顶。"></textarea>
+ <button class="primary" id="copy">复制机位和意见</button><output id="copied"></output></dialog>
+<script>
+// Static viewer. Each successful piece can be cached and recovered independently.
+(()=>{
+  const manifest={"files":[{"url":"assets/city.0b23361fb5fb.bin","size":4736491,"sha":"0b23361fb5fba30a01ad4a7133edc335089de741287e039059e50291a681149b"},{"url":"assets/quarter-01.9605ecabc1b6.bin","size":4194304,"sha":"9605ecabc1b63925479aaa6e666e1a1730eba186d8db0ce69b7fc45ec46e328d","offset":0},{"url":"assets/quarter-02.c880c85c8309.bin","size":4194304,"sha":"c880c85c8309865bf8eb44ec8ea339e5f36bd0708c4e2d46fa818097ebc54fb3","offset":4194304},{"url":"assets/quarter-03.7e00031f562f.bin","size":4194304,"sha":"7e00031f562fb5b4075cbd8992fc0d327afefd41652d791776926c249c5f92b5","offset":8388608},{"url":"assets/quarter-04.ea4cfeb5db3a.bin","size":4194304,"sha":"ea4cfeb5db3ac4b926797b4ebd2e8d3ad2e47a9330c5c2904dc839fb2d450c95","offset":12582912},{"url":"assets/quarter-05.c4caf7bc65ed.bin","size":4194304,"sha":"c4caf7bc65ed66757181240fb7ecfcbe358ff1af18307fc1e63a319b163eb916","offset":16777216},{"url":"assets/quarter-06.2306bc406ab4.bin","size":4194304,"sha":"2306bc406ab49b57ee99896c6293eed14b577e9c1e9b3bd2a2acc46b9f2bf797","offset":20971520},{"url":"assets/quarter-07.ec111af415ca.bin","size":3130810,"sha":"ec111af415ca2ca6197f5d604b07ce947a8978820c61077ef6f653ac16359ba6","offset":25165824}],"geometry":28296634,"runtime":"assets/oasis.09c8a2a47e2d.js"},panel=document.getElementById('wait')
+  const msg=panel.querySelector('span'),retry=document.getElementById('retryLoad'),hint=document.getElementById('netHint')
+  const main=document.getElementById('app')
+  document.body.appendChild(panel)
+  main.inert=true
+  const total=manifest.files.reduce((n,f)=>n+f.size,0)
+  const loaded=manifest.files.map(()=>0)
+  const scene=new Uint8Array(manifest.geometry)
+  function progress(i,n){
+    loaded[i]=n
+    const done=loaded.reduce((s,u)=>s+u,0)
+    panel.style.setProperty('--ready',(done/total*84).toFixed(2)+'%')
+    msg.textContent='正在展开绿洲　'+Math.floor(done/total*100)+'%'
+    hint.textContent=(done/1e6).toFixed(1)+' / '+(total/1e6).toFixed(1)+' MB'
+  }
+  function fail(label,err){
+    document.body.dataset.error=label
+    msg.textContent=label
+    retry.hidden=false
+    console.warn('Oasis',err)
+  }
+  retry.addEventListener('click',()=>location.reload())
+  let rate=0
+  async function receive(i,part,attempt){
+    const abort=new AbortController()
+    let timer
+    const watch=()=>{clearTimeout(timer);timer=setTimeout(()=>abort.abort(),36000)}
+    watch()
+    try{
+      const r=await fetch(part.url,{signal:abort.signal,cache:attempt?'reload':'default'})
+      if(!r.ok)throw Error('HTTP '+r.status)
+      const a=part.offset==null?new Uint8Array(part.size):scene.subarray(part.offset,part.offset+part.size)
+      let at=0
+      if(r.body?.getReader){
+        const reader=r.body.getReader()
+        for(;;){
+          const {done,value}=await reader.read()
+          if(done)break
+          watch()
+          a.set(value,at);at+=value.length
+          if(performance.now()-rate>105){progress(i,at);rate=performance.now()}
+        }
+      }else{
+        const buf=new Uint8Array(await r.arrayBuffer())
+        at=buf.length;a.set(buf)
+      }
+      if(at!==part.size)throw Error('Incomplete data')
+      if(globalThis.crypto?.subtle){
+        const sum=new Uint8Array(await crypto.subtle.digest('SHA-256',a))
+        if(Array.from(sum,k=>k.toString(16).padStart(2,'0')).join('')!==part.sha)throw Error('Asset checksum')
+      }
+      progress(i,part.size)
+      if(part.offset==null){
+        const stream=new Blob([a]).stream().pipeThrough(new DecompressionStream('deflate'))
+        return new Response(stream).json()
+      }
+    }finally{clearTimeout(timer)}
+  }
+  async function launch(){
+    if(!window.WebGL2RenderingContext || typeof DecompressionStream==='undefined'){
+      hint.textContent='请使用支持 WebGL 2 的新版浏览器'
+      throw Error('WebGL 2 / DecompressionStream')
+    }
+    progress(0,0)
+    let next=0,meta,failed=false
+    async function worker(){
+      while(next<manifest.files.length&&!failed){
+        const i=next++,part=manifest.files[i]
+        for(let attempt=0;attempt<3;attempt++){
+          try{
+            const o=await receive(i,part,attempt)
+            if(part.offset==null)meta=o
+            break
+          }catch(e){
+            if(attempt===2){failed=true;throw e}
+            progress(i,0)
+            await new Promise(resolve=>setTimeout(resolve,600*(attempt+1)))
+          }
+        }
+      }
+    }
+    await Promise.allSettled(Array.from({length:4},worker)).then(list=>{
+      const bad=list.find(r=>r.status==='rejected')
+      if(bad)throw bad.reason
+    })
+    window.__oasisWeb={meta,scene}
+    hint.hidden=true
+    msg.textContent='正在点亮廊灯'
+    const runtime=document.createElement('script')
+    runtime.onerror=()=>fail('场景程序加载中断，请重试。',runtime.src)
+    runtime.src=manifest.runtime
+    document.body.appendChild(runtime)
+  }
+  launch().catch(err=>fail(typeof DecompressionStream==='undefined'||!window.WebGL2RenderingContext?'浏览器需要更新':'资源下载中断，请检查网络并重试。',err))
+})()
+
+</script>
+</body></html>
